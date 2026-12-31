@@ -10,8 +10,15 @@ import (
 	"github.com/spf13/cobra"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
+)
+
+const (
+	responseTimesStartDate = "response-times-start-date"
+	responseTimesEndDate   = "response-times-end-date"
 )
 
 // monitorListCmd represents the monitorList command
@@ -25,7 +32,17 @@ Cobra is a CLI library for Go that empowers applications.
 This application is a tool to generate the needed files
 to quickly create a Cobra application.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return MonitorListAction(os.Stdout, apiClient, &monitorListRequest, args)
+		options := monitorListRequest
+		var err error
+		options.ResponseTimesStartDate, err = readTimeFlag(cmd, responseTimesStartDate)
+		if err != nil {
+			return err
+		}
+		options.ResponseTimesEndDate, err = readTimeFlag(cmd, responseTimesEndDate)
+		if err != nil {
+			return err
+		}
+		return MonitorListAction(os.Stdout, apiClient, &options, args)
 	},
 }
 
@@ -48,8 +65,39 @@ func init() {
 	monitorListCmd.Flags().BoolVar(&monitorListRequest.HasAuthType, "auth-type", false, "Include authentication type with monitors")
 	monitorListCmd.Flags().BoolVar(&monitorListRequest.HasCustomHTTPStatuses, "custom-http-statuses", false, "Include list of HTTP statuses that are considered Up/Down")
 	monitorListCmd.Flags().BoolVar(&monitorListRequest.HasAllTimeUptimeDuration, "all-time-uptime-duration", false, "Include all time uptime durations")
-	monitorListCmd.Flags().Int64Var(&monitorListRequest.ResponseTimesStartDate, "response-times-start-date", 0, "Start date of returned response times as a unix timestamp")
-	monitorListCmd.Flags().Int64Var(&monitorListRequest.ResponseTimesEndDate, "response-times-end-date", 0, "End date of returned response times as a unix timestamp")
+	addTimeFlag(monitorListCmd, responseTimesStartDate, "Start date of returned response times")
+	addTimeFlag(monitorListCmd, responseTimesEndDate, "End date of returned response times")
+}
+
+func addTimeFlag(cmd *cobra.Command, name, usage string) {
+	cmd.Flags().String(name, "", usage+" (Unix seconds by default)")
+	cmd.Flags().String(name+"-format", "", "Go time layout for --"+name+" (e.g. 2006-01-02)")
+}
+
+// Parse after Cobra has read both flags so the layout can come before or after the date.
+func readTimeFlag(cmd *cobra.Command, name string) (int64, error) {
+	date := cmd.Flag(name)
+	layout := cmd.Flag(name + "-format").Value.String()
+	if !date.Changed {
+		if layout != "" {
+			return 0, fmt.Errorf("--%s-format requires --%s", name, name)
+		}
+		return 0, nil
+	}
+
+	value := date.Value.String()
+	if layout == "" {
+		seconds, err := strconv.ParseInt(value, 0, 64)
+		if err != nil {
+			return 0, fmt.Errorf("invalid Unix timestamp for --%s: %w", name, err)
+		}
+		return seconds, nil
+	}
+	parsed, err := time.Parse(layout, value)
+	if err != nil {
+		return 0, fmt.Errorf("invalid date for --%s: %w", name, err)
+	}
+	return parsed.Unix(), nil
 }
 
 const errBadMonitorListFormat = "could not get monitor list: %w"
