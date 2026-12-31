@@ -18,6 +18,16 @@ go build -o uptimerobot cmd/uptimerobot/main.go
 ./uptimerobot GROUP [COMMAND] --api-key=$KEY
 ```
 
+For `monitor list`, response time dates default to Unix seconds. To use a
+[Go time layout](https://pkg.go.dev/time#Layout), pass the matching
+`-format` flag for either or both dates. Dates without a time zone use UTC.
+
+```shell
+./uptimerobot monitor list --api-key="$KEY" --response-times \
+  --response-times-start-date=2024-10-27 --response-times-start-date-format=2006-01-02 \
+  --response-times-end-date=2024-10-28 --response-times-end-date-format=2006-01-02
+```
+
 ## Library Usage
 
 ```go
